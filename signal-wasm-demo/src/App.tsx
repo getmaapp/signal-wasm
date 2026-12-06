@@ -4,22 +4,21 @@ import init, {
   generate_uuid,
   message_type_pre_key,
   message_type_signal,
-  PrivateKey,
-  PublicKey,
-  IdentityKeyPair,
-  ProtocolAddress,
-  InMemIdentityKeyStore,
-  InMemSessionStore,
-  InMemPreKeyStore,
-  InMemSignedPreKeyStore,
-  InMemKyberPreKeyStore,
-  InMemSenderKeyStore,
+  WasmPrivateKey as PrivateKey,
+  WasmPublicKey as PublicKey,
+  WasmIdentityKeyPair as IdentityKeyPair,
+  WasmProtocolAddress as ProtocolAddress,
+  WasmInMemIdentityKeyStore as InMemIdentityKeyStore,
+  WasmInMemSessionStore as InMemSessionStore,
+  WasmInMemPreKeyStore as InMemPreKeyStore,
+  WasmInMemSignedPreKeyStore as InMemSignedPreKeyStore,
+  WasmInMemKyberPreKeyStore as InMemKyberPreKeyStore,
+  WasmInMemSenderKeyStore as InMemSenderKeyStore,
   generatePreKeys,
   generateSignedPreKey,
   generateKyberPreKey,
   generateRegistrationId,
-  generateSafetyNumber,
-  verifySafetyNumber,
+  generateSafetyNumber as generateSafetyNumberWasm,
   processPreKeyBundle,
   encryptMessage,
   decryptMessage,
@@ -30,7 +29,6 @@ import init, {
   WasmPreKey,
   WasmSignedPreKey,
   WasmKyberPreKey,
-  WasmCiphertext,
   WasmSafetyNumber,
 } from "@getmaapp/signal-wasm";
 import "./App.css";
@@ -164,8 +162,8 @@ function App() {
         uuid: c.uuid,
         deviceId: c.deviceId,
         registrationId: c.registrationId,
-        identityPublic: c.identityKeyPair.public_key().serialize(),
-        identityPrivate: c.identityKeyPair.private_key().serialize(),
+        identityPublic: c.identityKeyPair.public_key.serialize(),
+        identityPrivate: c.identityKeyPair.private_key.serialize(),
         nextPreKeyId: c.nextPreKeyId,
         nextSignedPreKeyId: c.nextSignedPreKeyId,
         nextKyberPreKeyId: c.nextKyberPreKeyId,
@@ -300,11 +298,11 @@ function App() {
         "🔑 Identity Key Pair",
         JSON.stringify(
           {
-            publicKey: toHexTruncated(keyPair.public_key().serialize()),
+            publicKey: toHexTruncated(keyPair.public_key.serialize()),
             // SECURITY: Never log private keys in production. This is demo-only.
-            privateKey: toHexTruncated(keyPair.private_key().serialize()),
-            publicKeyLength: keyPair.public_key().serialize().length,
-            privateKeyLength: keyPair.private_key().serialize().length,
+            privateKey: toHexTruncated(keyPair.private_key.serialize()),
+            publicKeyLength: keyPair.public_key.serialize().length,
+            privateKeyLength: keyPair.private_key.serialize().length,
           },
           null,
           2,
@@ -449,10 +447,10 @@ function App() {
     }
     try {
       log("info", "Generating safety number...");
-      const bobPubKey = PublicKey.deserialize(bobClient.identityKeyPair.public_key().serialize());
-      const safetyNumber = generateSafetyNumber(
+      const bobPubKey = PublicKey.deserialize(bobClient.identityKeyPair.public_key.serialize());
+      const safetyNumber = generateSafetyNumberWasm(
         client.uuid,
-        client.identityKeyPair.public_key(),
+        client.identityKeyPair.public_key,
         bobClient.uuid,
         bobPubKey,
       ) as WasmSafetyNumber;
@@ -512,7 +510,7 @@ function App() {
     const BOB_UUID = getUuidForName("Bob");
     try {
       log("info", `Testing session export for Bob (${BOB_UUID.slice(-4)})...`);
-      const bobAddress = ProtocolAddress.new(BOB_UUID, 1);
+      const bobAddress = new ProtocolAddress(BOB_UUID, 1);
       const exported = await client.sessionStore.export_session(bobAddress);
       log(
         "data",
@@ -537,7 +535,7 @@ function App() {
       const bobUuid = bobClient.uuid;
       const bobDevId = bobClient.deviceId;
       const bobRegId = bobClient.registrationId;
-      const bobIdentity = bobClient.identityKeyPair.public_key().serialize();
+      const bobIdentity = bobClient.identityKeyPair.public_key.serialize();
 
       const bobSignedPreKeys = await loadSignedPreKeys(bobUuid);
       const bobKyberPreKeys = await loadKyberPreKeys(bobUuid);
@@ -556,8 +554,8 @@ function App() {
       const kyberPreKey = bobKyberPreKeys[0];
       const oneTimePreKey = bobPreKeys[0];
 
-      const bobAddress = ProtocolAddress.new(bobUuid, bobDevId);
-      const aliceAddress = ProtocolAddress.new(client.uuid, client.deviceId);
+      const bobAddress = new ProtocolAddress(bobUuid, bobDevId);
+      const aliceAddress = new ProtocolAddress(client.uuid, client.deviceId);
       const bobIdentityKey = PublicKey.deserialize(bobIdentity);
       const signedPreKeyPub = PublicKey.deserialize(signedPreKey.publicKey);
       await processPreKeyBundle(
@@ -599,8 +597,8 @@ function App() {
       const bobDevId = bobClient.deviceId;
       const plaintext = new TextEncoder().encode("Hello Bob! 🔒");
 
-      const bobAddress = ProtocolAddress.new(bobUuid, bobDevId);
-      const aliceAddress = ProtocolAddress.new(client.uuid, client.deviceId);
+      const bobAddress = new ProtocolAddress(bobUuid, bobDevId);
+      const aliceAddress = new ProtocolAddress(client.uuid, client.deviceId);
 
       const ciphertext = await encryptMessage(
         plaintext,
@@ -646,10 +644,10 @@ function App() {
         return;
       }
 
-      const aliceAddress = ProtocolAddress.new(msg.senderUuid, msg.senderDeviceId);
-      const bobAddress = ProtocolAddress.new(bobClient.uuid, bobClient.deviceId);
+      const aliceAddress = new ProtocolAddress(msg.senderUuid, msg.senderDeviceId);
+      const bobAddress = new ProtocolAddress(bobClient.uuid, bobClient.deviceId);
 
-      const plaintext = await decryptMessage(
+      const decryptResult = await decryptMessage(
         msg.ciphertext,
         msg.type,
         aliceAddress,
@@ -674,7 +672,7 @@ function App() {
       log(
         "success",
         `🔓 Decrypted from Alice`,
-        new TextDecoder().decode(plaintext),
+        new TextDecoder().decode(decryptResult.plaintext),
       );
     } catch (e) {
       log("error", `Decrypt failed: ${e}`);
@@ -688,7 +686,7 @@ function App() {
       // (the wrapper no longer hashes arbitrary group ids). Fixed here so
       // persisted records in IndexedDB survive reloads.
       const groupDistId = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
-      const aliceAddress = ProtocolAddress.new(client.uuid, client.deviceId);
+      const aliceAddress = new ProtocolAddress(client.uuid, client.deviceId);
 
       const skdm = await createSenderKeyDistribution(
         aliceAddress,
@@ -732,7 +730,7 @@ function App() {
         return;
       }
 
-      const aliceAddress = ProtocolAddress.new(info.senderUuid, info.senderDeviceId);
+      const aliceAddress = new ProtocolAddress(info.senderUuid, info.senderDeviceId);
       await processSenderKeyDistribution(
         aliceAddress,
         info.distMessage,
@@ -769,7 +767,7 @@ function App() {
       }
 
       const plaintext = new TextEncoder().encode("Hello Group! 📢");
-      const aliceAddress = ProtocolAddress.new(client.uuid, client.deviceId);
+      const aliceAddress = new ProtocolAddress(client.uuid, client.deviceId);
 
       const ciphertext = await encryptGroupMessage(
         aliceAddress,
@@ -813,7 +811,7 @@ function App() {
         return;
       }
 
-      const aliceAddress = ProtocolAddress.new(msg.senderUuid, msg.senderDeviceId);
+      const aliceAddress = new ProtocolAddress(msg.senderUuid, msg.senderDeviceId);
       const plaintext = await decryptGroupMessage(
         aliceAddress,
         msg.ciphertext,

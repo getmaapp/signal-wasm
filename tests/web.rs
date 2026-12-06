@@ -11,7 +11,7 @@ use signal_wasm::{
     WasmPublicKey, WasmSignedPreKey, create_sender_key_distribution, decrypt_group_message,
     decrypt_message, encrypt_group_message, encrypt_message, generate_kyber_pre_key,
     generate_pre_keys, generate_registration_id, generate_safety_number, generate_signed_pre_key,
-    generate_uuid, init, message_type_pre_key, message_type_sender_key, message_type_signal,
+    generate_uuid, message_type_pre_key, message_type_sender_key, message_type_signal,
     process_pre_key_bundle, process_sender_key_distribution, ratchet_key_of_ciphertext,
     sign_with_identity_key, uuid_from_string, uuid_to_string, verify_identity_signature,
     verify_safety_number, verify_scannable_fingerprint,
@@ -394,9 +394,63 @@ fn replace_protobuf_bytes_field(buf: &[u8], field_number: u32, new_payload: &[u8
     out
 }
 
+fn protobuf_field_count(buf: &[u8], field_number: u32) -> usize {
+    let mut count = 0;
+    let mut pos = 0;
+    while pos < buf.len() {
+        let tag = u32::try_from(read_varint(buf, &mut pos)).expect("protobuf tag must fit u32");
+        let wire = tag & 7;
+        let number = tag >> 3;
+        match wire {
+            0 => {
+                read_varint(buf, &mut pos);
+            }
+            2 => {
+                let length = usize::try_from(read_varint(buf, &mut pos))
+                    .expect("protobuf length must fit usize");
+                assert!(pos + length <= buf.len(), "protobuf field must be complete");
+                if number == field_number {
+                    count += 1;
+                }
+                pos += length;
+            }
+            _ => panic!("unexpected protobuf wire type {wire}"),
+        }
+    }
+    count
+}
+
+fn remove_protobuf_bytes_field(buf: &[u8], field_number: u32) -> Vec<u8> {
+    let mut out = Vec::with_capacity(buf.len());
+    let mut pos = 0;
+    while pos < buf.len() {
+        let tag_start = pos;
+        let tag = u32::try_from(read_varint(buf, &mut pos)).expect("protobuf tag must fit u32");
+        let wire = tag & 7;
+        let number = tag >> 3;
+        match wire {
+            0 => {
+                read_varint(buf, &mut pos);
+                out.extend_from_slice(&buf[tag_start..pos]);
+            }
+            2 => {
+                let length = usize::try_from(read_varint(buf, &mut pos))
+                    .expect("protobuf length must fit usize");
+                let end = pos + length;
+                assert!(end <= buf.len(), "protobuf field must be complete");
+                if number != field_number {
+                    out.extend_from_slice(&buf[tag_start..end]);
+                }
+                pos = end;
+            }
+            _ => panic!("unexpected protobuf wire type {wire}"),
+        }
+    }
+    out
+}
+
 #[wasm_bindgen_test]
 async fn test_identity_key_generation_round_trips() {
-    init();
     let private_key = WasmPrivateKey::generate();
     let public_key = private_key
         .public_key()
@@ -833,6 +887,45 @@ async fn test_exported_session_restores_message_exchange() {
 }
 
 #[wasm_bindgen_test]
+async fn test_legacy_session_record_is_upgraded_on_next_mutation() {
+    let mut fixture = establish_prekey_session(true).await;
+    let exported = fixture
+        .alice_session_store
+        .export_session(&fixture.bob_address)
+        .await
+        .expect("session export must work")
+        .expect("session must exist");
+    let legacy = remove_protobuf_bytes_field(&exported, 3);
+    assert!(protobuf_bytes_field(&legacy, 3).is_none());
+    let mut restored_sessions = WasmInMemSessionStore::new();
+    restored_sessions
+        .import_session(&fixture.bob_address, &legacy)
+        .await
+        .expect("legacy record must import");
+    let mut restored_identities =
+        WasmInMemIdentityKeyStore::new(&fixture.alice_identity, fixture.alice_reg_id);
+    let ciphertext = encrypt_message(
+        b"legacy migration",
+        &fixture.bob_address,
+        &fixture.alice_address,
+        &mut restored_sessions,
+        &mut restored_identities,
+    )
+    .await
+    .expect("legacy session must encrypt");
+    let upgraded = restored_sessions
+        .export_session(&fixture.bob_address)
+        .await
+        .expect("upgraded export must work")
+        .expect("upgraded session must exist");
+    assert!(protobuf_bytes_field(&upgraded, 3).is_some());
+    let decrypted = bob_decrypts(&mut fixture, &ciphertext)
+        .await
+        .expect("migrated session message must decrypt");
+    assert_eq!(decrypted.plaintext(), b"legacy migration");
+}
+
+#[wasm_bindgen_test]
 async fn test_safety_numbers_match_and_self_verify() {
     let (alice, _) = create_test_identity();
     let (bob, _) = create_test_identity();
@@ -1070,6 +1163,44 @@ async fn test_decrypt_reports_consumed_prekey_ids() {
 }
 
 #[wasm_bindgen_test]
+async fn test_failed_aead_does_not_consume_prekeys_or_mark_usage() {
+    let mut fixture = establish_prekey_session(true).await;
+    let ciphertext = alice_first_message(&mut fixture, b"AEAD failure").await;
+    let mut tampered = ciphertext.body();
+    let last = tampered.len() - 1;
+    tampered[last] ^= 1;
+    let result = decrypt_message(
+        &tampered,
+        ciphertext.message_type(),
+        &fixture.alice_address,
+        &fixture.bob_address,
+        &mut fixture.bob_session_store,
+        &mut fixture.bob_identity_store,
+        &mut fixture.bob_prekey_store,
+        &fixture.bob_signed_prekey_store,
+        &mut fixture.bob_kyber_prekey_store,
+    )
+    .await;
+    assert!(result.is_err(), "tampered AEAD payload must fail");
+    assert!(
+        fixture
+            .bob_prekey_store
+            .export_pre_key(1)
+            .await
+            .expect("pre-key export must work")
+            .is_some()
+    );
+    assert_eq!(
+        fixture
+            .bob_kyber_prekey_store
+            .export_kyber_usage()
+            .expect("usage export must work")
+            .len(),
+        5
+    );
+}
+
+#[wasm_bindgen_test]
 async fn test_replayed_prekey_message_same_process_is_duplicated() {
     let mut fixture = establish_prekey_session(true).await;
     let ciphertext = alice_first_message(&mut fixture, b"replay me").await;
@@ -1080,6 +1211,26 @@ async fn test_replayed_prekey_message_same_process_is_duplicated() {
         .await
         .expect_err("replay must fail");
     assert_eq!(js_error_code(&error), "DuplicatedMessage");
+}
+
+#[wasm_bindgen_test]
+async fn test_pre_key_message_with_own_base_key_is_rejected() {
+    let mut fixture = establish_prekey_session(true).await;
+    let ciphertext = alice_first_message(&mut fixture, b"own base key").await;
+    let error = decrypt_message(
+        &ciphertext.body(),
+        ciphertext.message_type(),
+        &fixture.bob_address,
+        &fixture.alice_address,
+        &mut fixture.alice_session_store,
+        &mut fixture.alice_identity_store,
+        &mut WasmInMemPreKeyStore::new(),
+        &WasmInMemSignedPreKeyStore::new(),
+        &mut WasmInMemKyberPreKeyStore::new(),
+    )
+    .await
+    .expect_err("a locally generated base key must not be accepted back");
+    assert_eq!(js_error_code(&error), "Generic");
 }
 
 #[wasm_bindgen_test]
@@ -1519,6 +1670,54 @@ async fn test_bad_kyber_pre_key_signature() {
 }
 
 #[wasm_bindgen_test]
+async fn test_process_pre_key_bundle_rejects_noncanonical_kyber_public_key() {
+    let mut fixture = establish_prekey_session(false).await;
+    let signed = generate_signed_pre_key(
+        2,
+        &fixture.bob_identity,
+        &mut fixture.bob_signed_prekey_store,
+    )
+    .await
+    .expect("signed pre-key must generate");
+    let kyber = generate_kyber_pre_key(
+        2,
+        &fixture.bob_identity,
+        &mut fixture.bob_kyber_prekey_store,
+    )
+    .await
+    .expect("Kyber pre-key must generate");
+    let identity = WasmPublicKey::deserialize(&fixture.bob_identity.public_key().serialize())
+        .expect("identity key must deserialise");
+    let signed_key =
+        WasmPublicKey::deserialize(&signed.public_key()).expect("signed key must deserialise");
+    let mut malformed_kyber = kyber.public_key();
+    malformed_kyber[1] = 0x01;
+    malformed_kyber[2] = (malformed_kyber[2] & 0xf0) | 0x0d;
+    let malformed_signature =
+        sign_with_identity_key(&fixture.bob_identity.private_key(), &malformed_kyber)
+            .expect("malformed KEM key must be signed for validation to reach encapsulation");
+    let error = process_pre_key_bundle(
+        &fixture.bob_address,
+        &fixture.alice_address,
+        fixture.bob_reg_id,
+        &identity,
+        signed.id(),
+        &signed_key,
+        &signed.signature(),
+        None,
+        None,
+        kyber.id(),
+        &malformed_kyber,
+        &malformed_signature,
+        &mut fixture.alice_session_store,
+        &mut fixture.alice_identity_store,
+    )
+    .await
+    .expect_err("non-canonical KEM public key must be rejected");
+    assert_eq!(js_error_code(&error), "BadKEMPublicKey");
+}
+
+#[wasm_bindgen_test]
 async fn test_process_pre_key_bundle_rejects_mismatched_prekey_pair() {
     let mut fixture = establish_prekey_session(true).await;
     let prekey = generate_pre_keys(2, 1, &mut fixture.bob_prekey_store)
@@ -1593,7 +1792,36 @@ async fn test_process_pre_key_bundle_rejects_mismatched_prekey_pair() {
 }
 
 #[wasm_bindgen_test]
-async fn test_straggler_decrypt_after_promote_state() {
+async fn test_session_archive_is_trimmed_to_three_records() {
+    let mut fixture = establish_prekey_session(true).await;
+    for key_id in 2..=5 {
+        let (prekey, signed, kyber) = regenerate_bob_bundle(&mut fixture, key_id, true).await;
+        let bob_registration_id = fixture.bob_reg_id;
+        alice_reprocesses_bob_bundle(
+            &mut fixture,
+            bob_registration_id,
+            prekey.as_ref(),
+            &signed,
+            &kyber,
+        )
+        .await;
+    }
+    fixture
+        .alice_session_store
+        .archive_session(&fixture.bob_address)
+        .await
+        .expect("archive must work");
+    let record = fixture
+        .alice_session_store
+        .export_session(&fixture.bob_address)
+        .await
+        .expect("session export must work")
+        .expect("session record must exist");
+    assert_eq!(protobuf_field_count(&record, 2), 3);
+}
+
+#[wasm_bindgen_test]
+async fn test_straggler_decrypts_without_promoting_archived_session() {
     let mut fixture = establish_prekey_session(true).await;
     let first = alice_first_message(&mut fixture, b"from Alice").await;
     let _ = bob_decrypts(&mut fixture, &first)
@@ -1613,11 +1841,24 @@ async fn test_straggler_decrypt_after_promote_state() {
         &kyber,
     )
     .await;
+    let active_message = alice_first_message(&mut fixture, b"new active session").await;
+    let active_key =
+        ratchet_key_of_ciphertext(&active_message.body(), active_message.message_type())
+            .expect("active ratchet key extraction must work")
+            .expect("active session must have a ratchet key");
     let late_reply = bob_encrypts(&mut fixture, b"from Bob 2").await;
     let decrypted = alice_decrypts(&mut fixture, &late_reply)
         .await
         .expect("straggler must decrypt");
     assert_eq!(decrypted.plaintext(), b"from Bob 2");
+    assert!(
+        fixture
+            .alice_session_store
+            .session_current_ratchet_key_matches(&fixture.bob_address, &active_key)
+            .await
+            .expect("active-session check must work"),
+        "archived decryption must not promote the old session"
+    );
 }
 
 #[wasm_bindgen_test]

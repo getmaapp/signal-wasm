@@ -9,7 +9,7 @@ def raw_string_end(text, start):
         cursor += 1
     if cursor >= len(text) or text[cursor] != '"':
         return None
-    hashes = text[start + 1:cursor]
+    hashes = text[start + 1 : cursor]
     delimiter = '"' + hashes
     end = text.find(delimiter, cursor + 1)
     if end == -1:
@@ -68,10 +68,13 @@ def comment_spans(text):
         if text[cursor] == '"':
             cursor = quoted_end(text, cursor, '"')
             continue
-        if text[cursor] == "'" and cursor + 2 < len(text):
-            if text[cursor + 1] == "\\" or text[cursor + 2] == "'":
-                cursor = quoted_end(text, cursor, "'")
-                continue
+        if (
+            text[cursor] == "'"
+            and cursor + 2 < len(text)
+            and (text[cursor + 1] == "\\" or text[cursor + 2] == "'")
+        ):
+            cursor = quoted_end(text, cursor, "'")
+            continue
         cursor += 1
     return spans
 
@@ -99,7 +102,9 @@ def rust_files(paths):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("paths", nargs="*", default=[Path("src"), Path("tests")], type=Path)
+    parser.add_argument(
+        "paths", nargs="*", default=[Path("src"), Path("tests")], type=Path
+    )
     parser.add_argument("--fix", action="store_true")
     args = parser.parse_args()
     failed = False

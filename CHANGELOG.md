@@ -5,9 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.109.1] - 2026-12-06
 
 ### Changed
+- **libsignal re-pin:** v0.101.0 (`b056faa6d`) →
+  [`10415b1c`](https://github.com/signalapp/libsignal/commit/10415b1cce9e96880e6c0161d0380ec133790efc)
+  (v0.109.1). Align the package version with upstream, adopt Tahini session
+  management, stricter identity and pre-key validation, and SPQR v1.7.0.
+- Mirror upstream's Rust 1.93.1 toolchain, edition 2024, and resolver 3.
+  Update curve25519-dalek to 5.1.0 and enable all three required getrandom
+  generations for browser randomness.
+- Add regression coverage for non-canonical KEM keys, own-base-key rejection,
+  AEAD-gated pre-key consumption, three-record archive trimming, legacy session
+  migration, and archived sessions remaining archived. Add the stable
+  `BadKEMPublicKey` JavaScript error code.
 - Align the Rust library and browser tests with the Google Rust Style Guide,
   Rust Style Guide, and Rust API Guidelines without changing the JavaScript
   API or cryptographic behaviour.

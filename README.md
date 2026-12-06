@@ -4,7 +4,7 @@
 
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
 [![WASM](https://img.shields.io/badge/WASM-Ready-green)](https://webassembly.org/)
-[![Version](https://img.shields.io/badge/Version-0.6.6-blue)](Cargo.toml)
+[![Version](https://img.shields.io/badge/Version-0.109.1-blue)](Cargo.toml)
 
 ## Features
 
@@ -204,6 +204,7 @@ Every rejected promise throws a real JS `Error` with:
 | `InvalidKyberPreKeyId` | Referenced Kyber pre-key id is invalid/missing |
 | `InvalidPreKeyId` | Referenced pre-key id is invalid/missing |
 | `InvalidSignedPreKeyId` | Referenced signed pre-key id is invalid/missing |
+| `BadKEMPublicKey` | Kyber/ML-KEM public key has non-canonical coefficients and is rejected during encapsulation |
 | `FingerprintVersionMismatch` | Scanned QR fingerprint version differs from ours (thrown by `verifyScannableFingerprint`) |
 | `FingerprintParsingError` | Scanned QR fingerprint payload is undecodable or malformed |
 | `Generic` | Everything else, including wrapper-side validation failures |
@@ -301,6 +302,10 @@ cargo install wasm-pack
 wasm-pack build --target web --scope getmaapp
 ```
 
+## Releases
+
+Use **Actions → Prepare libsignal release** to update and verify a new upstream release. Publication to npm uses GitHub OIDC trusted publishing with approval through the protected `npm-production` environment. See [RELEASE.md](RELEASE.md) for setup and usage.
+
 ## Security
 
 - ✅ `#![deny(unsafe_code)]` — No unsafe Rust
@@ -341,7 +346,7 @@ visible in the console during development.
 
 AGPL-3.0 — See [LICENSE](LICENSE)
 
-This package is built on [libsignal](https://github.com/signalapp/libsignal) v0.101.0 (commit [`b056faa6d`](https://github.com/signalapp/libsignal/commit/b056faa6dd02961cff24064c54c089c52e1a0753)) by Signal Technology Foundation.
+This package is built on [libsignal](https://github.com/signalapp/libsignal) v0.109.1 (commit [`10415b1c`](https://github.com/signalapp/libsignal/commit/10415b1cce9e96880e6c0161d0380ec133790efc)) by Signal Technology Foundation.
 
 ## Disclaimer
 

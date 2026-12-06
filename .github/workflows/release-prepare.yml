@@ -1,0 +1,77 @@
+name: Prepare libsignal release
+
+on:
+  workflow_dispatch:
+    inputs:
+      upstream_version:
+        description: libsignal semantic version, or latest
+        required: true
+        default: latest
+        type: string
+  schedule:
+    - cron: "17 7 * * 1"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release-prepare
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_VERSION: ${{ inputs.upstream_version || 'latest' }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: main
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: 1.93.1
+          components: clippy, rustfmt
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24"
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes protobuf-compiler
+          cargo install wasm-pack --locked
+      - name: Install demo dependencies
+        run: npm ci
+        working-directory: signal-wasm-demo
+      - name: Prepare and verify release
+        run: python3 scripts/release.py prepare "$RELEASE_VERSION"
+      - name: Create release branch
+        id: branch
+        run: |
+          if git diff --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          git switch -c "release/v$version"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --all
+          git commit -m "chore: prepare libsignal v$version release"
+          git push --set-upstream origin "release/v$version"
+      - name: Open release pull request
+        if: steps.branch.outputs.changed == 'true'
+        run: |
+          gh pr create \
+            --base main \
+            --head "release/v${{ steps.branch.outputs.version }}" \
+            --title "chore: prepare libsignal v${{ steps.branch.outputs.version }} release" \
+            --body "Prepared and verified by scripts/release.py. Review the upstream release notes and behavioural implications before merging."

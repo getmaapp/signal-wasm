@@ -70,6 +70,7 @@ fn error_code(e: &SignalProtocolError) -> &'static str {
         SignalProtocolError::SignatureValidationFailed => "SignatureValidationFailed",
         SignalProtocolError::SessionNotFound(_) => "SessionNotFound",
         SignalProtocolError::InvalidRegistrationId(_, _) => "InvalidRegistrationId",
+        SignalProtocolError::BadKEMPublicKey(_) => "BadKEMPublicKey",
         SignalProtocolError::InvalidMessage(CiphertextMessageType::PreKey, msg)
             if msg.as_str() == REUSED_BASE_KEY_MESSAGE =>
         {
