@@ -32,6 +32,20 @@ Welcome! We appreciate your interest in contributing to `@getmaapp/signal-wasm`.
 - Use the `to_js_error` helper to convert internal Rust errors into `JsValue`.
 - In `release` builds, ensure error messages are generic ("Operation failed") to prevent Oracle attacks. Detailed errors are permitted only in `debug` builds.
 
+### Style and Lint Enforcement
+- Follow the [Google Rust Style Guide](https://google.github.io/styleguide/rustguide.html), the [Rust Style Guide](https://doc.rust-lang.org/nightly/style-guide/), and the [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/). Chromium-, Fuchsia-, and Android-specific rules do not apply to this crate.
+- The pinned toolchain, formatter settings, and denied lints are defined in `rust-toolchain.toml`, `rustfmt.toml`, and `Cargo.toml`. Do not add broad lint allowances. Any wasm-boundary exception must be narrowly scoped and justified.
+- Comments, including doc comments, are forbidden in Rust source and test code. Function, variable, and behaviour-focused test names must make the code clear without them. This project-specific rule intentionally overrides the guides' rustdoc recommendations.
+- Before submitting a change, run:
+  ```bash
+  python3 scripts/check_rust_comments.py
+  cargo fmt --all -- --check
+  cargo clippy --locked --all-targets --all-features
+  cargo clippy --locked --target wasm32-unknown-unknown --all-targets --all-features
+  cargo test --locked --all-targets --all-features
+  ```
+- Formatting enforces the mechanical rules. Clippy enforces many API and implementation rules, but reviewers must still check import qualification, secret-safe `Debug` output, and other judgement-based guidance that Rust tooling cannot enforce.
+
 ## 3. Demo Application (TypeScript/React)
 
 - **Strict Typing**: No usage of `any`. Define interfaces for all stored data structures.

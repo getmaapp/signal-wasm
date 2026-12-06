@@ -213,6 +213,10 @@ stringification) instead of the bare message, because the thrown value is a
 real `Error` rather than a string. Catch sites reading `err.message` are
 unaffected.
 
+`WasmCiphertextMessageType` keeps libsignal's numeric values. An invalid numeric
+value passed from JavaScript is rejected by `wasm-bindgen` before wrapper code
+runs, so that boundary error does not carry the wrapper's `code` property.
+
 ### Safety Numbers
 
 | Function | Returns | Description |
@@ -246,7 +250,8 @@ re-key). XEdDSA over the X25519 identity key, canonical libsignal signing.
 | `WasmPreKey` | `id`, `public_key`, `record` |
 | `WasmSignedPreKey` | `id`, `public_key`, `signature`, `timestamp`, `record` |
 | `WasmKyberPreKey` | `id`, `public_key`, `signature`, `timestamp`, `record` |
-| `WasmCiphertext` | `message_type`, `body` |
+| `WasmCiphertext` | `message_type` (`WasmCiphertextMessageType`), `body` |
+| `WasmCiphertextMessageType` | `SignalMessage = 2`, `PreKeySignalMessage = 3`, `SenderKey = 7`, `Plaintext = 8` |
 | `WasmSafetyNumber` | `displayable` (string), `scannable` (Uint8Array) |
 
 ### Utility Functions

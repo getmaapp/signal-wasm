@@ -1,0 +1,40 @@
+name: Rust
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  style:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+          components: clippy, rustfmt
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Install protobuf compiler
+        run: sudo apt-get update && sudo apt-get install --yes protobuf-compiler
+      - name: Check for forbidden comments
+        run: python3 scripts/check_rust_comments.py
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Run strict host lints
+        run: cargo clippy --locked --all-targets --all-features
+      - name: Run strict wasm lints
+        run: cargo clippy --locked --target wasm32-unknown-unknown --all-targets --all-features
+      - name: Run host tests
+        run: cargo test --locked --all-targets --all-features
+      - name: Install wasm-pack
+        run: cargo install wasm-pack --locked
+      - name: Run browser tests
+        run: wasm-pack test --headless --chrome

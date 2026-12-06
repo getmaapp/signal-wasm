@@ -1,13 +1,14 @@
 [package]
 name = "signal-wasm"
 version = "0.6.6"
-edition = "2021"
-description = "Signal Protocol compiled to WebAssembly for browser-based E2EE messaging"
-license = "AGPL-3.0-only"
-repository = "https://github.com/getmaapp/signal-wasm"
-keywords = ["signal", "encryption", "e2ee", "wasm", "cryptography"]
+authors = ["庄稼 <jia@thecannabis.app>"]
 categories = ["cryptography", "wasm"]
+edition = "2021"
+keywords = ["signal", "encryption", "e2ee", "wasm", "cryptography"]
+license = "AGPL-3.0-only"
 readme = "README.md"
+repository = "https://github.com/getmaapp/signal-wasm"
+description = "Signal Protocol compiled to WebAssembly for browser-based E2EE messaging"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
@@ -62,24 +63,44 @@ wasm-bindgen-test = "=0.3.76"
 # fork to crates-io 5.0; the [patch.crates-io] pin was dropped with the re-pin).
 curve25519-dalek = { version = "=5.0.0", features = ["digest"] }
 
-# Security-focused lints (note: cannot use workspace.lints with overrides)
 [lints.rust]
+nonstandard_style = "deny"
+rust_2018_idioms = "deny"
 unsafe_code = "deny"
+unreachable_pub = "deny"
+unused = "deny"
+unused_lifetimes = "deny"
+unused_qualifications = "deny"
 
 [lints.clippy]
-unwrap_used = "warn"
-expect_used = "warn"
+all = { level = "deny", priority = -1 }
+dbg_macro = "deny"
+doc_markdown = "allow"
+expect_used = "deny"
+future_not_send = "allow"
+missing_const_for_fn = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+nursery = { level = "deny", priority = -1 }
+panic = "deny"
+pedantic = { level = "deny", priority = -1 }
+print_stderr = "deny"
+print_stdout = "deny"
+todo = "deny"
+unimplemented = "deny"
+unused_async = "allow"
+unwrap_used = "deny"
 
 [profile.release]
 # Optimise for small binary size
+debug = 0
 lto = true
 opt-level = "s"
-debug = 0
 panic = "abort"
 
 [profile.dev]
 # Faster dev builds
-opt-level = 1
 debug = 2
+opt-level = 1
 panic = "unwind"
 

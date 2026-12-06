@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Align the Rust library and browser tests with the Google Rust Style Guide,
+  Rust Style Guide, and Rust API Guidelines without changing the JavaScript
+  API or cryptographic behaviour.
+- Add a pinned stable Rust toolchain, strict `rustfmt` configuration, denied
+  Rust/Clippy lint groups, and a Rust-aware checker that forbids comments in
+  source and test code. Test names and assertions now carry behavioural intent.
+- Introduce `WasmCiphertextMessageType` for typed Rust ciphertext handling while
+  retaining numeric JavaScript values, use borrowed Rust string inputs, and add
+  redacted `Debug` plus applicable `Clone` implementations to public types.
+  Invalid numeric values are now rejected by `wasm-bindgen` at the boundary and
+  do not carry the wrapper's `code` property.
+
 ## [0.6.6] - 2026-08-19
 
 Re-pin to upstream libsignal **v0.101.0** (the newest upstream tag; chosen
