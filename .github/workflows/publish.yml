@@ -93,7 +93,17 @@ jobs:
         if: steps.published.outputs.exists == 'false'
         run: npm publish ./pkg --access public --provenance
       - name: Verify npm publication
-        run: npm view "@getmaapp/signal-wasm@${{ steps.published.outputs.version }}" version
+        timeout-minutes: 10
+        run: |
+          for attempt in {1..30}; do
+            echo "Verification attempt $attempt/30"
+            if npm view "@getmaapp/signal-wasm@${{ steps.published.outputs.version }}" version; then
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "Published version did not become visible within 10 minutes"
+          exit 1
       - name: Create GitHub release
         run: |
           version="${{ steps.published.outputs.version }}"
