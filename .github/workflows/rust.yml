@@ -27,6 +27,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install --yes protobuf-compiler
       - name: Check for forbidden comments
         run: python3 scripts/check_rust_comments.py
+      - name: Install wasm-pack
+        run: cargo install wasm-pack --locked
+      - name: Build release package
+        run: wasm-pack build --target web --scope getmaapp
       - name: Check release metadata
         run: python3 scripts/release.py check
       - name: Check formatting
@@ -37,7 +41,5 @@ jobs:
         run: cargo clippy --locked --target wasm32-unknown-unknown --all-targets --all-features
       - name: Run host tests
         run: cargo test --locked --all-targets --all-features
-      - name: Install wasm-pack
-        run: cargo install wasm-pack --locked
       - name: Run browser tests
         run: wasm-pack test --headless --chrome
