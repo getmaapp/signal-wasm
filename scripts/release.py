@@ -52,16 +52,26 @@ def upstream_request(path):
         return response.read().decode()
 
 
-def upstream_json(path):
-    return json.loads(upstream_request(path))
-
-
 def latest_upstream_version():
-    tags = upstream_json("tags?per_page=20")
-    for tag in tags:
-        candidate = tag["name"].removeprefix("v")
+    output = subprocess.check_output(
+        [
+            "git",
+            "ls-remote",
+            "--tags",
+            "--refs",
+            UPSTREAM_REPOSITORY,
+        ],
+        text=True,
+    )
+    versions = []
+    for line in output.splitlines():
+        reference = line.split(maxsplit=1)[1]
+        candidate = reference.removeprefix("refs/tags/v")
         if VERSION_PATTERN.fullmatch(candidate):
-            return candidate
+            numeric_version = tuple(int(part) for part in candidate.split("."))
+            versions.append((numeric_version, candidate))
+    if versions:
+        return max(versions)[1]
     raise ValueError("no semantic-version libsignal tag found")
 
 
@@ -128,6 +138,7 @@ def prepare(version):
     previous_commit = current_manifest["dependencies"]["libsignal-protocol"]["rev"]
     version, commit, rust_version, edition, resolver = resolve_upstream(version)
     if previous_version == version and previous_commit == commit:
+        run(["wasm-pack", "build", "--target", "web", "--scope", "getmaapp"])
         check(version)
         print(f"libsignal and package metadata are already at v{version}")
         return
