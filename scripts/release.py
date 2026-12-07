@@ -12,6 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 UPSTREAM_REPOSITORY = "https://github.com/signalapp/libsignal"
+UPSTREAM_RAW_REPOSITORY = "https://raw.githubusercontent.com/signalapp/libsignal"
 VERSION_PATTERN = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 SHA_PATTERN = re.compile(r"^[0-9a-f]{40}$")
 
@@ -45,7 +46,7 @@ def substitute(relative_path, pattern, replacement, expected_count=1):
 
 def upstream_request(path):
     request = urllib.request.Request(
-        f"{UPSTREAM_REPOSITORY}/{path}",
+        f"{UPSTREAM_RAW_REPOSITORY}/{path}",
         headers={"User-Agent": "signal-wasm-release-automation"},
     )
     with urllib.request.urlopen(request, timeout=60) as response:
@@ -80,19 +81,25 @@ def resolve_upstream(version):
         version = latest_upstream_version()
     if not VERSION_PATTERN.fullmatch(version):
         raise ValueError(f"invalid semantic version: {version}")
+    tag_reference = f"refs/tags/v{version}"
     output = subprocess.check_output(
         [
             "git",
             "ls-remote",
             UPSTREAM_REPOSITORY,
-            f"refs/tags/v{version}",
+            tag_reference,
+            f"{tag_reference}^{{}}",
         ],
         text=True,
-    ).strip()
-    commit = output.split()[0] if output else ""
+    )
+    references = {}
+    for line in output.splitlines():
+        commit, reference = line.split(maxsplit=1)
+        references[reference] = commit
+    commit = references.get(f"{tag_reference}^{{}}", references.get(tag_reference, ""))
     if not SHA_PATTERN.fullmatch(commit):
         raise ValueError(f"could not resolve libsignal v{version} to a commit")
-    manifest = tomllib.loads(upstream_request(f"raw/{commit}/Cargo.toml"))
+    manifest = tomllib.loads(upstream_request(f"{commit}/Cargo.toml"))
     package = manifest["workspace"]["package"]
     return (
         version,
@@ -109,7 +116,7 @@ def update_changelog(
     heading = f"## [{version}]"
     if heading in read_text("CHANGELOG.md"):
         return
-    notes = upstream_request(f"raw/{commit}/RELEASE_NOTES.md").strip()
+    notes = upstream_request(f"{commit}/RELEASE_NOTES.md").strip()
     if notes.startswith("```"):
         notes = notes.removeprefix("```").removesuffix("```").strip()
     notes = re.sub(r"^v?\d+\.\d+\.\d+\s*", "", notes).strip()
