@@ -10,3 +10,13 @@ updates:
       github-actions:
         patterns:
           - "*"
+  - package-ecosystem: npm
+    directory: /signal-wasm-demo
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+    groups:
+      npm:
+        patterns:
+          - "*"
