@@ -71,7 +71,7 @@ Follow the [Conventional Commits](https://www.conventionalcommits.org/) specific
 ### Pull Requests
 1. Ensure `wasm-pack test --headless --firefox --chrome` passes.
 2. Ensure the demo app builds via `npm run build`.
-3. Update `README.md` and `SECURITY_AUDIT_REPORT.md` if your changes affect the public API or security posture.
+3. Update `README.md` and `CHANGELOG.md` when the public API changes, and update `SECURITY_CHECKLIST.md` when the security review requirements change.
 
 ### Releases
 Use the automated preparation and publishing workflows described in [RELEASE.md](./RELEASE.md). Do not hand-edit generated `pkg` files or publish from a local machine.

@@ -302,10 +302,6 @@ cargo install wasm-pack
 wasm-pack build --target web --scope getmaapp
 ```
 
-## Releases
-
-Use **Actions → Prepare libsignal release** to update and verify a new upstream release. Publication to npm uses GitHub OIDC trusted publishing with approval through the protected `npm-production` environment. See [RELEASE.md](RELEASE.md) for setup and usage.
-
 ## Security
 
 - ✅ `#![deny(unsafe_code)]` — No unsafe Rust
