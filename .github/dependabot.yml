@@ -6,3 +6,7 @@ updates:
       interval: weekly
       day: monday
       time: "07:00"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
