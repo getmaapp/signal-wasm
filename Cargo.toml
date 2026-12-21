@@ -1,6 +1,6 @@
 [package]
 name = "signal-wasm"
-version = "0.109.1"
+version = "0.110.0"
 authors = ["庄稼 <jia@thecannabis.app>"]
 categories = ["cryptography", "wasm"]
 edition = "2024"
@@ -29,8 +29,8 @@ console_error_panic_hook = "=0.1.7"
 
 # Core libsignal crates (git dependencies for independent build)
 # Pinned to libsignal v0.109.1 @ 10415b1c (2026-12-04), workspace version 0.109.1.
-libsignal-protocol = { git = "https://github.com/signalapp/libsignal", rev = "10415b1cce9e96880e6c0161d0380ec133790efc" }
-zkgroup = { git = "https://github.com/signalapp/libsignal", rev = "10415b1cce9e96880e6c0161d0380ec133790efc" }
+libsignal-protocol = { git = "https://github.com/signalapp/libsignal", rev = "8e12b1526f34313ca1d5a59dcea355e47caecde8" }
+zkgroup = { git = "https://github.com/signalapp/libsignal", rev = "8e12b1526f34313ca1d5a59dcea355e47caecde8" }
 
 # Randomness for browser (uses Web Crypto API)
 # All three getrandom generations occur in the upstream dependency graph:
