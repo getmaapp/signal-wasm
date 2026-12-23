@@ -10,11 +10,11 @@ use signal_wasm::{
     WasmInMemSignedPreKeyStore, WasmKyberPreKey, WasmPreKey, WasmPrivateKey, WasmProtocolAddress,
     WasmPublicKey, WasmSignedPreKey, create_sender_key_distribution, decrypt_group_message,
     decrypt_message, encrypt_group_message, encrypt_message, generate_kyber_pre_key,
-    generate_pre_keys, generate_registration_id, generate_safety_number, generate_signed_pre_key,
-    generate_uuid, message_type_pre_key, message_type_sender_key, message_type_signal,
-    process_pre_key_bundle, process_sender_key_distribution, ratchet_key_of_ciphertext,
-    sign_with_identity_key, uuid_from_string, uuid_to_string, verify_identity_signature,
-    verify_safety_number, verify_scannable_fingerprint,
+    generate_pre_keys, generate_random_bytes, generate_registration_id, generate_safety_number,
+    generate_signed_pre_key, generate_uuid, message_type_pre_key, message_type_sender_key,
+    message_type_signal, process_pre_key_bundle, process_sender_key_distribution,
+    ratchet_key_of_ciphertext, sign_with_identity_key, uuid_from_string, uuid_to_string,
+    verify_identity_signature, verify_safety_number, verify_scannable_fingerprint,
 };
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
@@ -273,6 +273,7 @@ async fn alice_reprocesses_bob_bundle(
 struct GroupFixture {
     alice_address: WasmProtocolAddress,
     distribution_id: String,
+    distribution: Vec<u8>,
     alice_store: WasmInMemSenderKeyStore,
     bob_store: WasmInMemSenderKeyStore,
 }
@@ -292,6 +293,7 @@ async fn establish_group() -> GroupFixture {
     GroupFixture {
         alice_address,
         distribution_id,
+        distribution,
         alice_store,
         bob_store,
     }
@@ -2056,6 +2058,536 @@ async fn test_session_current_ratchet_key_matches_no_session_and_garbage() {
     assert!(
         store
             .session_current_ratchet_key_matches(&addr, &[0x05, 0])
+            .await
+            .is_err()
+    );
+}
+
+#[wasm_bindgen_test]
+async fn test_protocol_address_rejects_invalid_device_ids() {
+    for device_id in [0, 128, u32::MAX] {
+        assert!(WasmProtocolAddress::new("device".to_string(), device_id).is_err());
+    }
+    for device_id in [1, 127] {
+        assert!(WasmProtocolAddress::new("device".to_string(), device_id).is_ok());
+    }
+}
+
+#[wasm_bindgen_test]
+async fn test_oversized_generation_inputs_fail_without_partial_output() {
+    let mut prekey_store = WasmInMemPreKeyStore::new();
+    assert!(generate_pre_keys(1, 501, &mut prekey_store).await.is_err());
+    assert!(
+        prekey_store
+            .export_pre_key(1)
+            .await
+            .expect("lookup must work")
+            .is_none()
+    );
+    assert!(generate_random_bytes(1_048_577).is_err());
+    assert_eq!(
+        generate_random_bytes(1_048_576)
+            .expect("maximum random byte request must succeed")
+            .len(),
+        1_048_576
+    );
+}
+
+#[wasm_bindgen_test]
+async fn test_prekey_import_id_mismatches_store_nothing() {
+    let (identity, _) = create_test_identity();
+    let mut source_prekeys = WasmInMemPreKeyStore::new();
+    let prekey = generate_pre_keys(7, 1, &mut source_prekeys)
+        .await
+        .expect("pre-key generation must succeed")
+        .into_iter()
+        .next()
+        .expect("one pre-key must be generated");
+    let mut imported_prekeys = WasmInMemPreKeyStore::new();
+    assert!(
+        imported_prekeys
+            .import_pre_key(8, &prekey.record())
+            .await
+            .is_err()
+    );
+    assert!(
+        imported_prekeys
+            .export_pre_key(7)
+            .await
+            .expect("lookup must work")
+            .is_none()
+    );
+    assert!(
+        imported_prekeys
+            .export_pre_key(8)
+            .await
+            .expect("lookup must work")
+            .is_none()
+    );
+
+    let mut source_signed = WasmInMemSignedPreKeyStore::new();
+    let signed = generate_signed_pre_key(11, &identity, &mut source_signed)
+        .await
+        .expect("signed pre-key generation must succeed");
+    let mut imported_signed = WasmInMemSignedPreKeyStore::new();
+    assert!(
+        imported_signed
+            .import_signed_pre_key(12, &signed.record())
+            .await
+            .is_err()
+    );
+    assert!(
+        imported_signed
+            .export_signed_pre_key(11)
+            .await
+            .expect("lookup must work")
+            .is_none()
+    );
+
+    let mut source_kyber = WasmInMemKyberPreKeyStore::new();
+    let kyber = generate_kyber_pre_key(13, &identity, &mut source_kyber)
+        .await
+        .expect("Kyber pre-key generation must succeed");
+    let mut imported_kyber = WasmInMemKyberPreKeyStore::new();
+    assert!(
+        imported_kyber
+            .import_kyber_pre_key(14, &kyber.record())
+            .await
+            .is_err()
+    );
+    assert!(
+        imported_kyber
+            .export_kyber_pre_key(13)
+            .await
+            .expect("lookup must work")
+            .is_none()
+    );
+}
+
+#[wasm_bindgen_test]
+async fn test_invalid_bundle_does_not_replace_existing_session() {
+    let mut fixture = establish_prekey_session(true).await;
+    let original_session = fixture
+        .alice_session_store
+        .export_session(&fixture.bob_address)
+        .await
+        .expect("session export must work")
+        .expect("session must exist");
+    let signed = generate_signed_pre_key(
+        2,
+        &fixture.bob_identity,
+        &mut fixture.bob_signed_prekey_store,
+    )
+    .await
+    .expect("signed pre-key generation must succeed");
+    let kyber = generate_kyber_pre_key(
+        2,
+        &fixture.bob_identity,
+        &mut fixture.bob_kyber_prekey_store,
+    )
+    .await
+    .expect("Kyber pre-key generation must succeed");
+    let mut signature = signed.signature();
+    signature[0] ^= 1;
+    let identity = WasmPublicKey::deserialize(&fixture.bob_identity.public_key().serialize())
+        .expect("identity key must deserialise");
+    let signed_key =
+        WasmPublicKey::deserialize(&signed.public_key()).expect("signed key must deserialise");
+    let error = process_pre_key_bundle(
+        &fixture.bob_address,
+        &fixture.alice_address,
+        fixture.bob_reg_id,
+        &identity,
+        signed.id(),
+        &signed_key,
+        &signature,
+        None,
+        None,
+        kyber.id(),
+        &kyber.public_key(),
+        &kyber.signature(),
+        &mut fixture.alice_session_store,
+        &mut fixture.alice_identity_store,
+    )
+    .await
+    .expect_err("invalid signature must reject the bundle");
+    assert_eq!(js_error_code(&error), "SignatureValidationFailed");
+    assert_eq!(
+        fixture
+            .alice_session_store
+            .export_session(&fixture.bob_address)
+            .await
+            .expect("session export must work")
+            .expect("session must exist"),
+        original_session
+    );
+    let ciphertext = alice_first_message(&mut fixture, b"original trust retained").await;
+    assert_eq!(
+        bob_decrypts(&mut fixture, &ciphertext)
+            .await
+            .expect("original session must remain usable")
+            .plaintext(),
+        b"original trust retained"
+    );
+}
+
+#[wasm_bindgen_test]
+async fn test_changed_identity_bundle_cannot_replace_trust_or_session() {
+    let mut fixture = establish_prekey_session(true).await;
+    let original_session = fixture
+        .alice_session_store
+        .export_session(&fixture.bob_address)
+        .await
+        .expect("session export must work")
+        .expect("session must exist");
+    let (replacement_identity, replacement_registration_id) = create_test_identity();
+    let mut replacement_signed_store = WasmInMemSignedPreKeyStore::new();
+    let mut replacement_kyber_store = WasmInMemKyberPreKeyStore::new();
+    let signed = generate_signed_pre_key(9, &replacement_identity, &mut replacement_signed_store)
+        .await
+        .expect("replacement signed pre-key must generate");
+    let kyber = generate_kyber_pre_key(9, &replacement_identity, &mut replacement_kyber_store)
+        .await
+        .expect("replacement Kyber pre-key must generate");
+    let signed_key =
+        WasmPublicKey::deserialize(&signed.public_key()).expect("signed key must deserialise");
+    let error = process_pre_key_bundle(
+        &fixture.bob_address,
+        &fixture.alice_address,
+        replacement_registration_id,
+        &replacement_identity.public_key(),
+        signed.id(),
+        &signed_key,
+        &signed.signature(),
+        None,
+        None,
+        kyber.id(),
+        &kyber.public_key(),
+        &kyber.signature(),
+        &mut fixture.alice_session_store,
+        &mut fixture.alice_identity_store,
+    )
+    .await
+    .expect_err("a changed identity must not silently replace first-use trust");
+    assert_eq!(js_error_code(&error), "UntrustedIdentity");
+    assert_eq!(
+        fixture
+            .alice_session_store
+            .export_session(&fixture.bob_address)
+            .await
+            .expect("session export must work")
+            .expect("session must exist"),
+        original_session
+    );
+    let ciphertext = alice_first_message(&mut fixture, b"original identity remains active").await;
+    assert_eq!(
+        bob_decrypts(&mut fixture, &ciphertext)
+            .await
+            .expect("original session must remain usable")
+            .plaintext(),
+        b"original identity remains active"
+    );
+}
+
+#[wasm_bindgen_test]
+async fn test_failed_decrypt_preserves_all_inspectable_recipient_state() {
+    let mut fixture = establish_prekey_session(true).await;
+    let ciphertext = alice_first_message(&mut fixture, b"atomic failure").await;
+    let prekey_record = fixture
+        .bob_prekey_store
+        .export_pre_key(1)
+        .await
+        .expect("pre-key export must work");
+    let usage = fixture
+        .bob_kyber_prekey_store
+        .export_kyber_usage()
+        .expect("usage export must work");
+    assert!(
+        fixture
+            .bob_session_store
+            .export_session(&fixture.alice_address)
+            .await
+            .expect("session export must work")
+            .is_none()
+    );
+
+    let mut tampered = ciphertext.body();
+    let last = tampered.len() - 1;
+    tampered[last] ^= 1;
+    assert!(
+        decrypt_message(
+            &tampered,
+            ciphertext.message_type(),
+            &fixture.alice_address,
+            &fixture.bob_address,
+            &mut fixture.bob_session_store,
+            &mut fixture.bob_identity_store,
+            &mut fixture.bob_prekey_store,
+            &fixture.bob_signed_prekey_store,
+            &mut fixture.bob_kyber_prekey_store,
+        )
+        .await
+        .is_err()
+    );
+
+    assert_eq!(
+        fixture
+            .bob_prekey_store
+            .export_pre_key(1)
+            .await
+            .expect("pre-key export must work"),
+        prekey_record
+    );
+    assert_eq!(
+        fixture
+            .bob_kyber_prekey_store
+            .export_kyber_usage()
+            .expect("usage export must work"),
+        usage
+    );
+    assert!(
+        fixture
+            .bob_session_store
+            .export_session(&fixture.alice_address)
+            .await
+            .expect("session export must work")
+            .is_none()
+    );
+    assert_eq!(
+        bob_decrypts(&mut fixture, &ciphertext)
+            .await
+            .expect("untouched original message must remain decryptable")
+            .plaintext(),
+        b"atomic failure"
+    );
+}
+
+#[wasm_bindgen_test]
+async fn test_consumed_prekey_replay_stays_rejected_after_session_restart() {
+    let mut fixture = establish_prekey_session(true).await;
+    let ciphertext = alice_first_message(&mut fixture, b"replay after restart").await;
+    let result = bob_decrypts(&mut fixture, &ciphertext)
+        .await
+        .expect("first decryption must succeed");
+    assert_eq!(result.one_time_pre_key_id(), Some(1));
+    assert!(
+        fixture
+            .bob_prekey_store
+            .export_pre_key(1)
+            .await
+            .expect("pre-key export must work")
+            .is_none()
+    );
+
+    let session = fixture
+        .bob_session_store
+        .export_session(&fixture.alice_address)
+        .await
+        .expect("session export must work")
+        .expect("post-decrypt session must exist");
+    let signed_record = fixture
+        .bob_signed_prekey_store
+        .export_signed_pre_key(1)
+        .await
+        .expect("signed pre-key export must work")
+        .expect("signed pre-key must exist");
+    let kyber_record = fixture
+        .bob_kyber_prekey_store
+        .export_kyber_pre_key(1)
+        .await
+        .expect("Kyber pre-key export must work")
+        .expect("Kyber pre-key must exist");
+    let usage = fixture
+        .bob_kyber_prekey_store
+        .export_kyber_usage()
+        .expect("usage export must work");
+
+    let mut restored_sessions = WasmInMemSessionStore::new();
+    restored_sessions
+        .import_session(&fixture.alice_address, &session)
+        .await
+        .expect("session import must work");
+    let mut restored_signed = WasmInMemSignedPreKeyStore::new();
+    restored_signed
+        .import_signed_pre_key(1, &signed_record)
+        .await
+        .expect("signed pre-key import must work");
+    let mut restored_kyber = WasmInMemKyberPreKeyStore::new();
+    restored_kyber
+        .import_kyber_pre_key(1, &kyber_record)
+        .await
+        .expect("Kyber pre-key import must work");
+    restored_kyber
+        .import_kyber_usage(&usage)
+        .expect("usage import must work");
+    let mut restored_prekeys = WasmInMemPreKeyStore::new();
+    let replay = decrypt_message(
+        &ciphertext.body(),
+        ciphertext.message_type(),
+        &fixture.alice_address,
+        &fixture.bob_address,
+        &mut restored_sessions,
+        &mut WasmInMemIdentityKeyStore::new(&fixture.bob_identity, fixture.bob_reg_id),
+        &mut restored_prekeys,
+        &restored_signed,
+        &mut restored_kyber,
+    )
+    .await;
+    assert!(
+        replay.is_err(),
+        "a consumed pre-key message must not replay after restart"
+    );
+    assert!(
+        restored_prekeys
+            .export_pre_key(1)
+            .await
+            .expect("pre-key export must work")
+            .is_none()
+    );
+}
+
+#[wasm_bindgen_test]
+async fn test_removed_member_and_replayed_old_skdm_cannot_read_rotated_messages() {
+    let mut fixture = establish_group().await;
+    let initial_record = fixture
+        .bob_store
+        .export_sender_key(&fixture.alice_address, &fixture.distribution_id)
+        .await
+        .expect("sender-key export must work")
+        .expect("initial sender key must exist");
+    let mut removed_store = WasmInMemSenderKeyStore::new();
+    removed_store
+        .import_sender_key(
+            &fixture.alice_address,
+            &fixture.distribution_id,
+            &initial_record,
+        )
+        .await
+        .expect("initial sender-key import must work");
+
+    assert!(
+        fixture
+            .alice_store
+            .remove_sender_key(&fixture.alice_address, &fixture.distribution_id)
+            .await
+            .expect("sender-key removal must work")
+    );
+    let rotated = create_sender_key_distribution(
+        &fixture.alice_address,
+        &fixture.distribution_id,
+        &mut fixture.alice_store,
+    )
+    .await
+    .expect("rotation must succeed");
+    let mut active_store = WasmInMemSenderKeyStore::new();
+    process_sender_key_distribution(&fixture.alice_address, &rotated, &mut active_store)
+        .await
+        .expect("active recipient must process rotation");
+
+    let ciphertext = encrypt_group(&mut fixture, b"after member removal").await;
+    assert_eq!(
+        decrypt_group_message(&fixture.alice_address, &ciphertext, &mut active_store)
+            .await
+            .expect("active recipient must decrypt"),
+        b"after member removal"
+    );
+    assert!(
+        decrypt_group_message(&fixture.alice_address, &ciphertext, &mut removed_store)
+            .await
+            .is_err()
+    );
+
+    if let Err(error) = process_sender_key_distribution(
+        &fixture.alice_address,
+        &fixture.distribution,
+        &mut removed_store,
+    )
+    .await
+    {
+        drop(error);
+    }
+    assert!(
+        decrypt_group_message(&fixture.alice_address, &ciphertext, &mut removed_store)
+            .await
+            .is_err()
+    );
+}
+
+#[wasm_bindgen_test]
+async fn test_stale_skdm_replay_cannot_roll_back_active_group_recipient() {
+    let mut fixture = establish_group().await;
+    assert!(
+        fixture
+            .alice_store
+            .remove_sender_key(&fixture.alice_address, &fixture.distribution_id)
+            .await
+            .expect("sender-key removal must work")
+    );
+    let rotated = create_sender_key_distribution(
+        &fixture.alice_address,
+        &fixture.distribution_id,
+        &mut fixture.alice_store,
+    )
+    .await
+    .expect("rotation must succeed");
+    process_sender_key_distribution(&fixture.alice_address, &rotated, &mut fixture.bob_store)
+        .await
+        .expect("Bob must process the rotated distribution");
+
+    if let Err(error) = process_sender_key_distribution(
+        &fixture.alice_address,
+        &fixture.distribution,
+        &mut fixture.bob_store,
+    )
+    .await
+    {
+        drop(error);
+    }
+    let ciphertext = encrypt_group(&mut fixture, b"after stale distribution replay").await;
+    assert_eq!(
+        decrypt_group_message(&fixture.alice_address, &ciphertext, &mut fixture.bob_store)
+            .await
+            .expect("stale replay must not break the current group session"),
+        b"after stale distribution replay"
+    );
+}
+
+#[wasm_bindgen_test]
+async fn test_new_group_member_cannot_decrypt_pre_join_message() {
+    let mut fixture = establish_group().await;
+    let old_message = encrypt_group(&mut fixture, b"before the new member joined").await;
+    assert_eq!(
+        decrypt_group_message(&fixture.alice_address, &old_message, &mut fixture.bob_store)
+            .await
+            .expect("initial member must decrypt"),
+        b"before the new member joined"
+    );
+
+    let joined_distribution = create_sender_key_distribution(
+        &fixture.alice_address,
+        &fixture.distribution_id,
+        &mut fixture.alice_store,
+    )
+    .await
+    .expect("joining distribution must be created");
+    let mut newcomer_store = WasmInMemSenderKeyStore::new();
+    process_sender_key_distribution(
+        &fixture.alice_address,
+        &joined_distribution,
+        &mut newcomer_store,
+    )
+    .await
+    .expect("new member must process the joining distribution");
+
+    let new_message = encrypt_group(&mut fixture, b"after the new member joined").await;
+    assert_eq!(
+        decrypt_group_message(&fixture.alice_address, &new_message, &mut newcomer_store)
+            .await
+            .expect("new member must decrypt post-join messages"),
+        b"after the new member joined"
+    );
+    assert!(
+        decrypt_group_message(&fixture.alice_address, &old_message, &mut newcomer_store)
             .await
             .is_err()
     );

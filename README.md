@@ -4,7 +4,7 @@
 
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
 [![WASM](https://img.shields.io/badge/WASM-Ready-green)](https://webassembly.org/)
-[![Version](https://img.shields.io/badge/Version-0.109.1-blue)](Cargo.toml)
+[![Version](https://img.shields.io/badge/Version-0.110.0-blue)](Cargo.toml)
 
 ## Features
 
@@ -342,7 +342,7 @@ visible in the console during development.
 
 AGPL-3.0 — See [LICENSE](LICENSE)
 
-This package is built on [libsignal](https://github.com/signalapp/libsignal) v0.109.1 (commit [`10415b1c`](https://github.com/signalapp/libsignal/commit/10415b1cce9e96880e6c0161d0380ec133790efc)) by Signal Technology Foundation.
+This package is built on [libsignal](https://github.com/signalapp/libsignal) v0.110.0 (commit [`8e12b152`](https://github.com/signalapp/libsignal/commit/8e12b1526f34313ca1d5a59dcea355e47caecde8)) by Signal Technology Foundation.
 
 ## Disclaimer
 

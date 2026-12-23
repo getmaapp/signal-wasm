@@ -160,6 +160,11 @@ def prepare(version):
         "Cargo.toml", r'rev = "[0-9a-f]{40}"', f'rev = "{commit}"', expected_count=2
     )
     substitute(
+        "Cargo.toml",
+        r"^# Pinned to libsignal v[^\n]+$",
+        f"# Pinned to libsignal v{version} @ {commit[:8]}.",
+    )
+    substitute(
         "rust-toolchain.toml", r'^channel = "[^"]+"$', f'channel = "{rust_version}"'
     )
     substitute("rustfmt.toml", r'^edition = "[^"]+"$', f'edition = "{edition}"')
