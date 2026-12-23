@@ -54,7 +54,7 @@ Welcome! We appreciate your interest in contributing to `@getmaapp/signal-wasm`.
 
 ## 4. Security
 
-Before submitting code, you **must** review the [Security Checklist](./SECURITY_CHECKLIST.md).
+Before submitting code, you **must** review the [Security Checklist](./SECURITY.md).
 - Ensure no keys are logged to the console.
 - Ensure randomness is solely derived from `crypto.getRandomValues()` (via `getrandom` crate with `js` feature).
 
@@ -71,7 +71,7 @@ Follow the [Conventional Commits](https://www.conventionalcommits.org/) specific
 ### Pull Requests
 1. Ensure `wasm-pack test --headless --firefox --chrome` passes.
 2. Ensure the demo app builds via `npm run build`.
-3. Update `README.md` and `CHANGELOG.md` when the public API changes, and update `SECURITY_CHECKLIST.md` when the security review requirements change.
+3. Update `README.md` and `CHANGELOG.md` when the public API changes, and update `SECURITY.md` when the security review requirements change.
 
 ### Releases
 Use the automated preparation and publishing workflows described in [RELEASE.md](./RELEASE.md). Do not hand-edit generated `pkg` files or publish from a local machine.

@@ -1,4 +1,10 @@
-# Security Review Checklist
+# Security Policy
+
+## Reporting a Vulnerability
+
+Report suspected vulnerabilities privately through [GitHub private vulnerability reporting](https://github.com/getmaapp/signal-wasm/security/advisories/new). Do not open a public issue for an unpatched vulnerability. Include the affected version, potential impact, and a minimal reproduction where safe.
+
+## Security Review Checklist
 
 Apply this checklist to changes affecting cryptography, keys, randomness, errors, persistence or protocol behaviour. It is a review aid, not a certification or a substitute for an independent security assessment.
 
