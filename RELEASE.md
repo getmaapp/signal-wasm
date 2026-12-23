@@ -30,9 +30,9 @@ The workflow commits those changes to `release/v<version>` and opens a pull requ
 
 ## Publish
 
-Merging a release PR changes `Cargo.toml` on `main` and triggers `publish.yml`. The workflow:
+Merging a release PR runs the standalone Rust workflow on `main`. Once that workflow succeeds and its commit changes `Cargo.toml`, `publish.yml` starts without re-running the Rust test suite. The workflow:
 
-1. Reuses the normal Rust verification suite.
+1. Checks whether the verified commit requires publication.
 2. Rebuilds and inspects the npm artifact and verifies the demo.
 3. Waits for approval through `npm-production`.
 4. Publishes the same artifact with npm trusted publishing and provenance.
