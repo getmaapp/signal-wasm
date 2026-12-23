@@ -14,7 +14,7 @@ This file holds standing rules, one line each. No dates and no incident narrativ
 - `pkg/` — generated `wasm-pack` npm package; never hand-edit or commit it.
 - `.github/workflows/` — Rust verification, upstream release preparation and protected npm publication.
 - `RELEASE.md` — release automation and maintainer setup.
-- `SECURITY_CHECKLIST.md` — mandatory security review checklist.
+- `SECURITY.md` — security policy and mandatory security review checklist.
 
 ## Environment
 
@@ -40,7 +40,7 @@ This file holds standing rules, one line each. No dates and no incident narrativ
 12. Keep both libsignal dependencies on the same full upstream commit and keep the package version aligned to the upstream release.
 13. Mirror upstream Rust version, edition and Cargo resolver through `scripts/release.py`, not isolated manual edits.
 14. Preserve one-time pre-key consumption, Kyber anti-replay state, session archiving and sender-key removal semantics with behavioural tests.
-15. Review `SECURITY_CHECKLIST.md` for every change affecting keys, randomness, errors, persistence or protocol behaviour.
+15. Review `SECURITY.md` for every change affecting keys, randomness, errors, persistence or protocol behaviour.
 16. Use British English in documentation, names and commit messages unless an upstream API or protocol term requires otherwise.
 
 ## Testing and Verification
