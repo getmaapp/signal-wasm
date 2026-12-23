@@ -28,7 +28,7 @@ console_error_panic_hook = "=0.1.7"
 
 
 # Core libsignal crates (git dependencies for independent build)
-# Pinned to libsignal v0.109.1 @ 10415b1c (2026-12-04), workspace version 0.109.1.
+# Pinned to libsignal v0.110.0 @ 8e12b152.
 libsignal-protocol = { git = "https://github.com/signalapp/libsignal", rev = "8e12b1526f34313ca1d5a59dcea355e47caecde8" }
 zkgroup = { git = "https://github.com/signalapp/libsignal", rev = "8e12b1526f34313ca1d5a59dcea355e47caecde8" }
 
